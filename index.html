@@ -1,0 +1,388 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DM-LMS V2 | Login</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: Arial, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: linear-gradient(135deg,#e9e7ff,#d7f3e8,#fff2d9);
+  overflow-x: hidden;
+}
+
+body::before {
+  content: "☀️  ✿  🕊️  🌸  🦋  ✿";
+  position: fixed;
+  top: 10%;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 35px;
+  opacity: .55;
+  animation: float 8s infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes float {
+  from { transform: translateY(0); }
+  to { transform: translateY(35px); }
+}
+
+.card {
+  width: 100%;
+  max-width: 430px;
+  padding: 32px 25px;
+  background: rgba(255,255,255,.94);
+  border-radius: 25px;
+  box-shadow: 0 15px 50px #5445a522;
+  position: relative;
+  z-index: 1;
+}
+
+.logo {
+  text-align: center;
+  color: #6554d9;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.subtitle {
+  text-align: center;
+  color: #777;
+  margin-bottom: 28px;
+}
+
+h2 {
+  text-align: center;
+  color: #443a82;
+}
+
+input {
+  width: 100%;
+  padding: 15px;
+  margin: 9px 0;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  font-size: 15px;
+  outline: none;
+}
+
+input:focus {
+  border-color: #7865e8;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 13px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(120deg,#7664e8,#a16be8);
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .6;
+}
+
+.switch {
+  text-align: center;
+  margin-top: 22px;
+  color: #666;
+}
+
+.switch a {
+  color: #705de0;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#message {
+  text-align: center;
+  font-size: 14px;
+  margin-top: 12px;
+  color: #d04444;
+  overflow-wrap: anywhere;
+}
+
+.hidden {
+  display: none;
+}
+
+#dashboard {
+  text-align: center;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+  <div class="logo">DM-LMS V2</div>
+  <div class="subtitle">Your Learning Journey Begins Here</div>
+
+  <section id="loginSection">
+    <h2>Welcome Back!</h2>
+
+    <input id="loginPhone" placeholder="WhatsApp Number"
+           type="tel" autocomplete="tel">
+
+    <input id="loginEmail" placeholder="Email Address"
+           type="email" autocomplete="email">
+
+    <input id="loginPassword" placeholder="Password"
+           type="password" autocomplete="current-password">
+
+    <button id="loginBtn">Login →</button>
+
+    <div class="switch">
+      Are you a new student?
+      <a id="showRegister">Register</a>
+    </div>
+  </section>
+
+  <section id="registerSection" class="hidden">
+    <h2>Student Registration</h2>
+
+    <input id="regPhone" placeholder="WhatsApp Number"
+           type="tel" autocomplete="tel">
+
+    <input id="regEmail" placeholder="Email Address"
+           type="email" autocomplete="email">
+
+    <input id="regPassword" placeholder="Create Password"
+           type="password" autocomplete="new-password">
+
+    <button id="registerBtn">Create Account</button>
+
+    <div class="switch">
+      Already registered?
+      <a id="showLogin">Login</a>
+    </div>
+  </section>
+
+  <section id="dashboard" class="hidden">
+    <h2 id="welcome"></h2>
+    <p id="roleText"></p>
+    <p>Welcome to DM-LMS V2!</p>
+    <button id="logoutBtn">Logout</button>
+  </section>
+
+  <div id="message" role="status" aria-live="polite"></div>
+</div>
+
+<script type="module">
+
+import { initializeApp }
+from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  setPersistence,
+  browserLocalPersistence,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDoc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyABjZjWCCtk_PQZ_x8ZF1laaWz2APqT5ak",
+  authDomain: "dm-lms-4935b.firebaseapp.com",
+  projectId: "dm-lms-4935b",
+  storageBucket: "dm-lms-4935b.firebasestorage.app",
+  messagingSenderId: "147967051350",
+  appId: "1:147967051350:web:8a2fbdaf1ba643a2501df7",
+  measurementId: "G-B8N2C3LXLN"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const $ = id => document.getElementById(id);
+
+const SESSION_KEY = "dm_lms_session_expiry";
+const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+
+function message(text, error = true) {
+  $("message").textContent = text;
+  $("message").style.color = error ? "#d04444" : "#16834a";
+}
+
+function showSection(section) {
+  ["loginSection","registerSection","dashboard"]
+    .forEach(id => $(id).classList.add("hidden"));
+
+  $(section).classList.remove("hidden");
+  message("");
+}
+
+function validPhone(phone) {
+  return /^\+?[0-9]{9,15}$/.test(phone);
+}
+
+$("showRegister").onclick = () => showSection("registerSection");
+$("showLogin").onclick = () => showSection("loginSection");
+
+async function displayDashboard(user) {
+  const profile = await getDoc(doc(db, "users", user.uid));
+
+  if (!profile.exists()) {
+    await signOut(auth);
+    throw new Error("User profile not found.");
+  }
+
+  const data = profile.data();
+
+  showSection("dashboard");
+  $("welcome").textContent = "Welcome, " + (data.email || user.email);
+  $("roleText").textContent =
+    data.role === "admin" ? "Administrator" : "Student";
+}
+
+// Register
+$("registerBtn").onclick = async () => {
+  const btn = $("registerBtn");
+
+  const phone = $("regPhone").value.trim();
+  const email = $("regEmail").value.trim();
+  const password = $("regPassword").value;
+
+  if (!validPhone(phone)) {
+    return message("Enter a valid WhatsApp number with country code.");
+  }
+
+  if (!email || password.length < 6) {
+    return message("Enter a valid email and password (minimum 6 characters).");
+  }
+
+  btn.disabled = true;
+  message("Creating account...", false);
+
+  try {
+    const credential = await createUserWithEmailAndPassword(
+      auth, email, password
+    );
+
+    await setDoc(doc(db, "users", credential.user.uid), {
+      email: credential.user.email,
+      whatsapp: phone,
+      role: "student",
+      createdAt: serverTimestamp()
+    });
+
+    localStorage.setItem(SESSION_KEY, Date.now() + THIRTY_DAYS);
+
+    await displayDashboard(credential.user);
+    message("Registration successful!", false);
+
+  } catch (error) {
+    message(error.message);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// Login
+$("loginBtn").onclick = async () => {
+  const btn = $("loginBtn");
+
+  const phone = $("loginPhone").value.trim();
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
+
+  if (!validPhone(phone) || !email || !password) {
+    return message("Please fill in all fields correctly.");
+  }
+
+  btn.disabled = true;
+  message("Logging in...", false);
+
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+
+    const credential = await signInWithEmailAndPassword(
+      auth, email, password
+    );
+
+    const profile = await getDoc(
+      doc(db, "users", credential.user.uid)
+    );
+
+    if (!profile.exists() ||
+        profile.data().whatsapp !== phone) {
+      await signOut(auth);
+      throw new Error("Phone number does not match this account.");
+    }
+
+    localStorage.setItem(SESSION_KEY, Date.now() + THIRTY_DAYS);
+
+    await displayDashboard(credential.user);
+    message("Login successful!", false);
+
+  } catch (error) {
+    message(error.message);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// Existing login session
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    showSection("loginSection");
+    return;
+  }
+
+  const expiry = Number(localStorage.getItem(SESSION_KEY));
+
+  if (!expiry || Date.now() > expiry) {
+    localStorage.removeItem(SESSION_KEY);
+    await signOut(auth);
+    showSection("loginSection");
+    return;
+  }
+
+  try {
+    await displayDashboard(user);
+  } catch (error) {
+    message(error.message);
+  }
+});
+
+// Logout
+$("logoutBtn").onclick = async () => {
+  localStorage.removeItem(SESSION_KEY);
+  await signOut(auth);
+  showSection("loginSection");
+};
+
+</script>
+</body>
+</html>
