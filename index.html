@@ -2,9 +2,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" href="data:,">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
 <title>DM-LMS V2 | Login</title>
 
 <style>
@@ -100,6 +100,7 @@ button {
 
 button:disabled {
   opacity: .6;
+  cursor: wait;
 }
 
 .switch {
@@ -123,12 +124,13 @@ button:disabled {
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 
 #dashboard {
   text-align: center;
 }
+
 </style>
 </head>
 
@@ -139,54 +141,110 @@ button:disabled {
   <div class="logo">DM-LMS V2</div>
   <div class="subtitle">Your Learning Journey Begins Here</div>
 
+  <!-- LOGIN -->
   <section id="loginSection">
+
     <h2>Welcome Back!</h2>
 
-    <input id="loginPhone" placeholder="WhatsApp Number"
-           type="tel" autocomplete="tel">
+    <form id="loginForm">
 
-    <input id="loginEmail" placeholder="Email Address"
-           type="email" autocomplete="email">
+      <input
+        id="loginPhone"
+        placeholder="WhatsApp Number"
+        type="tel"
+        autocomplete="tel"
+        required
+      >
 
-    <input id="loginPassword" placeholder="Password"
-           type="password" autocomplete="current-password">
+      <input
+        id="loginEmail"
+        placeholder="Email Address"
+        type="email"
+        autocomplete="username"
+        required
+      >
 
-    <button id="loginBtn">Login →</button>
+      <input
+        id="loginPassword"
+        placeholder="Password"
+        type="password"
+        autocomplete="current-password"
+        required
+      >
+
+      <button id="loginBtn" type="submit">
+        Login →
+      </button>
+
+    </form>
 
     <div class="switch">
       Are you a new student?
       <a id="showRegister">Register</a>
     </div>
+
   </section>
 
+  <!-- REGISTER -->
   <section id="registerSection" class="hidden">
+
     <h2>Student Registration</h2>
 
-    <input id="regPhone" placeholder="WhatsApp Number"
-           type="tel" autocomplete="tel">
+    <form id="registerForm">
 
-    <input id="regEmail" placeholder="Email Address"
-           type="email" autocomplete="email">
+      <input
+        id="regPhone"
+        placeholder="WhatsApp Number"
+        type="tel"
+        autocomplete="tel"
+        required
+      >
 
-    <input id="regPassword" placeholder="Create Password"
-           type="password" autocomplete="new-password">
+      <input
+        id="regEmail"
+        placeholder="Email Address"
+        type="email"
+        autocomplete="email"
+        required
+      >
 
-    <button id="registerBtn">Create Account</button>
+      <input
+        id="regPassword"
+        placeholder="Create Password"
+        type="password"
+        autocomplete="new-password"
+        minlength="6"
+        required
+      >
+
+      <button id="registerBtn" type="submit">
+        Create Account
+      </button>
+
+    </form>
 
     <div class="switch">
       Already registered?
       <a id="showLogin">Login</a>
     </div>
+
   </section>
 
+  <!-- DASHBOARD -->
   <section id="dashboard" class="hidden">
+
     <h2 id="welcome"></h2>
     <p id="roleText"></p>
     <p>Welcome to DM-LMS V2!</p>
-    <button id="logoutBtn">Logout</button>
+
+    <button id="logoutBtn">
+      Logout
+    </button>
+
   </section>
 
   <div id="message" role="status" aria-live="polite"></div>
+
 </div>
 
 <script type="module">
@@ -212,6 +270,9 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
+
+// FIREBASE CONFIGURATION
+
 const firebaseConfig = {
   apiKey: "AIzaSyABjZjWCCtk_PQZ_x8ZF1laaWz2APqT5ak",
   authDomain: "dm-lms-4935b.firebaseapp.com",
@@ -222,60 +283,145 @@ const firebaseConfig = {
   measurementId: "G-B8N2C3LXLN"
 };
 
+
+// INITIALIZE FIREBASE
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+
+// HELPERS
+
 const $ = id => document.getElementById(id);
 
 const SESSION_KEY = "dm_lms_session_expiry";
-const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+
+const THIRTY_DAYS =
+  30 * 24 * 60 * 60 * 1000;
+
+let sessionReady = false;
+let processingAuth = false;
+
 
 function message(text, error = true) {
   $("message").textContent = text;
-  $("message").style.color = error ? "#d04444" : "#16834a";
+  $("message").style.color =
+    error ? "#d04444" : "#16834a";
 }
+
 
 function showSection(section) {
-  ["loginSection","registerSection","dashboard"]
-    .forEach(id => $(id).classList.add("hidden"));
+
+  [
+    "loginSection",
+    "registerSection",
+    "dashboard"
+  ].forEach(id => {
+    $(id).classList.add("hidden");
+  });
 
   $(section).classList.remove("hidden");
+
   message("");
 }
+
 
 function validPhone(phone) {
   return /^\+?[0-9]{9,15}$/.test(phone);
 }
 
-$("showRegister").onclick = () => showSection("registerSection");
-$("showLogin").onclick = () => showSection("loginSection");
 
-async function displayDashboard(user) {
- console.log("STEP 1: Authentication successful");
+function getErrorMessage(error) {
 
-console.log("STEP 2: Reading user profile");
+  console.error("DM-LMS Error:", error);
 
-const profile = await getDoc(
-  doc(db, "users", credential.user.uid)
-);
+  const code = error.code || "";
 
-console.log("STEP 3: Profile read successful");
-  if (!profile.exists()) {
-    await signOut(auth);
-    throw new Error("User profile not found.");
+  if (code === "permission-denied" ||
+      code === "firestore/permission-denied") {
+    return "Firestore permission denied. Please check your Firestore Rules.";
   }
 
-  const data = profile.data();
+  if (code === "auth/invalid-credential" ||
+      code === "auth/wrong-password" ||
+      code === "auth/user-not-found" ||
+      code === "auth/invalid-login-credentials") {
+    return "Incorrect email or password.";
+  }
 
-  showSection("dashboard");
-  $("welcome").textContent = "Welcome, " + (data.email || user.email);
-  $("roleText").textContent =
-    data.role === "admin" ? "Administrator" : "Student";
+  if (code === "auth/email-already-in-use") {
+    return "This email is already registered.";
+  }
+
+  if (code === "auth/weak-password") {
+    return "Password must contain at least 6 characters.";
+  }
+
+  if (code === "auth/invalid-email") {
+    return "Please enter a valid email address.";
+  }
+
+  return error.message || "Something went wrong.";
 }
 
-// Register
-$("registerBtn").onclick = async () => {
+
+// SWITCH SECTIONS
+
+$("showRegister").onclick = () => {
+  showSection("registerSection");
+};
+
+$("showLogin").onclick = () => {
+  showSection("loginSection");
+};
+
+
+// READ USER PROFILE
+
+async function getUserProfile(user) {
+
+  console.log("STEP 1: Authentication successful");
+  console.log("STEP 2: Reading profile for UID:", user.uid);
+
+  const profileRef = doc(db, "users", user.uid);
+
+  const profile = await getDoc(profileRef);
+
+  console.log("STEP 3: Profile read completed");
+
+  if (!profile.exists()) {
+    throw new Error(
+      "User profile not found in Firestore."
+    );
+  }
+
+  return profile.data();
+}
+
+
+// DISPLAY DASHBOARD
+
+function displayDashboard(user, data) {
+
+  showSection("dashboard");
+
+  $("welcome").textContent =
+    "Welcome, " + (data.email || user.email);
+
+  $("roleText").textContent =
+    data.role === "admin"
+      ? "Administrator"
+      : "Student";
+}
+
+
+// REGISTRATION
+
+$("registerForm").addEventListener("submit", async event => {
+
+  event.preventDefault();
+
   const btn = $("registerBtn");
 
   const phone = $("regPhone").value.trim();
@@ -283,42 +429,76 @@ $("registerBtn").onclick = async () => {
   const password = $("regPassword").value;
 
   if (!validPhone(phone)) {
-    return message("Enter a valid WhatsApp number with country code.");
+    return message(
+      "Enter a valid WhatsApp number."
+    );
   }
 
   if (!email || password.length < 6) {
-    return message("Enter a valid email and password (minimum 6 characters).");
+    return message(
+      "Enter a valid email and password (minimum 6 characters)."
+    );
   }
 
   btn.disabled = true;
   message("Creating account...", false);
 
   try {
-    const credential = await createUserWithEmailAndPassword(
-      auth, email, password
+
+    const credential =
+      await createUserWithEmailAndPassword(
+        auth,
+        email,
+        password
+      );
+
+    await setDoc(
+      doc(db, "users", credential.user.uid),
+      {
+        email: credential.user.email,
+        whatsapp: phone,
+        role: "student",
+        createdAt: serverTimestamp()
+      }
     );
 
-    await setDoc(doc(db, "users", credential.user.uid), {
-      email: credential.user.email,
-      whatsapp: phone,
-      role: "student",
-      createdAt: serverTimestamp()
-    });
+    localStorage.setItem(
+      SESSION_KEY,
+      Date.now() + THIRTY_DAYS
+    );
 
-    localStorage.setItem(SESSION_KEY, Date.now() + THIRTY_DAYS);
+    sessionReady = true;
 
-    await displayDashboard(credential.user);
-    message("Registration successful!", false);
+    const data = await getUserProfile(
+      credential.user
+    );
+
+    displayDashboard(credential.user, data);
+
+    message(
+      "Registration successful!",
+      false
+    );
 
   } catch (error) {
-    message(error.message);
-  } finally {
-    btn.disabled = false;
-  }
-};
 
-// Login
-$("loginBtn").onclick = async () => {
+    message(getErrorMessage(error));
+
+  } finally {
+
+    btn.disabled = false;
+
+  }
+
+});
+
+
+// LOGIN
+
+$("loginForm").addEventListener("submit", async event => {
+
+  event.preventDefault();
+
   const btn = $("loginBtn");
 
   const phone = $("loginPhone").value.trim();
@@ -326,71 +506,162 @@ $("loginBtn").onclick = async () => {
   const password = $("loginPassword").value;
 
   if (!validPhone(phone) || !email || !password) {
-    return message("Please fill in all fields correctly.");
+    return message(
+      "Please fill in all fields correctly."
+    );
   }
 
   btn.disabled = true;
   message("Logging in...", false);
 
   try {
-    await setPersistence(auth, browserLocalPersistence);
 
-    const credential = await signInWithEmailAndPassword(
-      auth, email, password
+    await setPersistence(
+      auth,
+      browserLocalPersistence
     );
 
-    const profile = await getDoc(
-      doc(db, "users", credential.user.uid)
+    const credential =
+      await signInWithEmailAndPassword(
+        auth,
+        email,
+        password
+      );
+
+    console.log(
+      "AUTH UID:",
+      credential.user.uid
     );
 
-    if (!profile.exists() ||
-        profile.data().whatsapp !== phone) {
+    const data = await getUserProfile(
+      credential.user
+    );
+
+    if (data.whatsapp !== phone) {
+
       await signOut(auth);
-      throw new Error("Phone number does not match this account.");
+
+      localStorage.removeItem(SESSION_KEY);
+
+      throw new Error(
+        "Phone number does not match this account."
+      );
     }
 
-    localStorage.setItem(SESSION_KEY, Date.now() + THIRTY_DAYS);
+    localStorage.setItem(
+      SESSION_KEY,
+      Date.now() + THIRTY_DAYS
+    );
 
-    await displayDashboard(credential.user);
-    message("Login successful!", false);
+    sessionReady = true;
+
+    displayDashboard(
+      credential.user,
+      data
+    );
+
+    message(
+      "Login successful!",
+      false
+    );
 
   } catch (error) {
-    message(error.message);
-  } finally {
-    btn.disabled = false;
-  }
-};
 
-// Existing login session
+    message(getErrorMessage(error));
+
+  } finally {
+
+    btn.disabled = false;
+
+  }
+
+});
+
+
+// AUTH SESSION CHECK
+
 onAuthStateChanged(auth, async user => {
+
+  if (processingAuth) return;
+
   if (!user) {
+
+    sessionReady = false;
+
     showSection("loginSection");
+
     return;
   }
 
-  const expiry = Number(localStorage.getItem(SESSION_KEY));
+  // Don't interrupt an active login or registration.
+  if (sessionReady) return;
+
+  const expiry = Number(
+    localStorage.getItem(SESSION_KEY)
+  );
 
   if (!expiry || Date.now() > expiry) {
+
     localStorage.removeItem(SESSION_KEY);
-    await signOut(auth);
+
+    processingAuth = true;
+
+    try {
+      await signOut(auth);
+    } finally {
+      processingAuth = false;
+    }
+
     showSection("loginSection");
+
     return;
   }
 
   try {
-    await displayDashboard(user);
+
+    const data = await getUserProfile(user);
+
+    sessionReady = true;
+
+    displayDashboard(user, data);
+
   } catch (error) {
-    message(error.message);
+
+    message(getErrorMessage(error));
+
   }
+
 });
 
-// Logout
+
+// LOGOUT
+
 $("logoutBtn").onclick = async () => {
-  localStorage.removeItem(SESSION_KEY);
-  await signOut(auth);
-  showSection("loginSection");
+
+  try {
+
+    sessionReady = false;
+
+    localStorage.removeItem(SESSION_KEY);
+
+    await signOut(auth);
+
+    showSection("loginSection");
+
+    message(
+      "Logged out successfully.",
+      false
+    );
+
+  } catch (error) {
+
+    message(getErrorMessage(error));
+
+  }
+
 };
 
 </script>
+
 </body>
 </html>
