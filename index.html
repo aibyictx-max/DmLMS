@@ -252,8 +252,15 @@ $("showRegister").onclick = () => showSection("registerSection");
 $("showLogin").onclick = () => showSection("loginSection");
 
 async function displayDashboard(user) {
-  const profile = await getDoc(doc(db, "users", user.uid));
+ console.log("STEP 1: Authentication successful");
 
+console.log("STEP 2: Reading user profile");
+
+const profile = await getDoc(
+  doc(db, "users", credential.user.uid)
+);
+
+console.log("STEP 3: Profile read successful");
   if (!profile.exists()) {
     await signOut(auth);
     throw new Error("User profile not found.");
